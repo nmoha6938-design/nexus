@@ -18,7 +18,7 @@ export const config = {
   sessionSecret: env.SESSION_SECRET || '',
 };
 
-config.redirectUri = `${publicUrl}/auth/discord/callback`;
+config.redirectUri = `${publicUrl}/auth/callback`;
 
 for (const [name, value] of [['DATABASE_URL', config.databaseUrl], ['SESSION_SECRET', config.sessionSecret]]) {
   if (!value) throw new Error(`Missing environment variable ${name}`);
