@@ -1,8 +1,19 @@
 import { randomBytes } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { q, one, pool } from './db.js';
 import { config } from './config.js';
 import { LANGUAGES, DEV_ROLES, STATUSES, BADGES } from './catalog.js';
 import { BADGE_ICONS } from './icons.js';
+
+/** The bot listens here to post new snippets into server feed channels. */
+export const events = new EventEmitter();
+
+/** XP comes from real activity; each level needs more than the one before. */
+export function level(stats) {
+  const xp = stats.snippets * 20 + stats.likes * 5 + stats.comments * 2 + stats.answers * 10 + stats.solved * 30 + stats.entries * 15;
+  const n = Math.floor(Math.sqrt(xp / 50)) + 1;
+  return { xp, level: n, floor: (n - 1) ** 2 * 50, next: n ** 2 * 50 };
+}
 
 export class AppError extends Error {
   constructor(code, status = 400) {
@@ -78,7 +89,11 @@ export async function userStats(id) {
       (SELECT count(DISTINCT language) FROM snippets WHERE author_id=$1)::int AS languages,
       (SELECT count(*) FROM comments WHERE author_id=$1)::int AS comments,
       (SELECT count(*) FROM follows WHERE followee_id=$1)::int AS followers,
-      (SELECT count(*) FROM follows WHERE follower_id=$1)::int AS following`,
+      (SELECT count(*) FROM follows WHERE follower_id=$1)::int AS following,
+      (SELECT count(*) FROM request_answers a JOIN code_requests r ON r.id=a.request_id WHERE a.author_id=$1 AND r.author_id<>$1)::int AS answers,
+      (SELECT count(*) FROM request_answers a JOIN code_requests r ON r.solution_id=a.id WHERE a.author_id=$1 AND r.author_id<>$1)::int AS solved,
+      (SELECT count(*) FROM challenge_entries WHERE user_id=$1)::int AS entries,
+      (SELECT count(*) FROM collections WHERE owner_id=$1)::int AS collections`,
     [id],
   );
 }
@@ -107,7 +122,7 @@ export async function profile(id, viewer) {
   const following = viewer
     ? !!(await one('SELECT 1 FROM follows WHERE follower_id=$1 AND followee_id=$2', [viewer.id, id]))
     : false;
-  return { user: publicUser(user), stats, badges: await userBadges(user, stats), following };
+  return { user: publicUser(user), stats, level: level(stats), badges: await userBadges(user, stats), following };
 }
 
 const safeUrl = (value) => {
@@ -156,14 +171,14 @@ export async function toggleFollow(user, targetId) {
 
 /* ---------- notifications ---------- */
 
-export async function notify(userId, type, actorId = null, snippetId = null, message = '') {
+export async function notify(userId, type, actorId = null, snippetId = null, message = '', link = null) {
   if (userId === actorId) return;
   await q(
-    `INSERT INTO notifications (user_id, type, actor_id, snippet_id, message)
-     SELECT $1,$2,$3,$4,$5 WHERE NOT EXISTS (
+    `INSERT INTO notifications (user_id, type, actor_id, snippet_id, message, link)
+     SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS (
        SELECT 1 FROM notifications WHERE user_id=$1 AND type=$2 AND type IN ('like','follow')
        AND actor_id=$3 AND snippet_id IS NOT DISTINCT FROM $4 AND NOT is_read)`,
-    [userId, type, actorId, snippetId, message],
+    [userId, type, actorId, snippetId, message, link],
   );
 }
 
@@ -196,6 +211,9 @@ export async function listSnippets(filters = {}, viewer) {
   if (!own) where.push(`s.visibility='public' AND NOT s.is_hidden AND NOT u.is_banned`);
   if (filters.author) where.push(`s.author_id=${p(String(filters.author))}`);
   if (filters.featured) where.push('s.is_featured');
+  // Server-side only filters: query strings arrive as text and are checked here.
+  if (Array.isArray(filters.ids)) where.push(`s.id = ANY(${p(filters.ids.map(String))})`);
+  if (/^\d{1,9}$/.test(String(filters.collection ?? ''))) where.push(`s.id IN (SELECT snippet_id FROM collection_items WHERE collection_id=${p(Number(filters.collection))})`);
   if (LANGUAGES[filters.lang]) where.push(`s.language=${p(filters.lang)}`);
   if (filters.tag) where.push(`${p(String(filters.tag).toLowerCase())}=ANY(s.tags)`);
   if (filters.q) {
@@ -264,6 +282,7 @@ export async function createSnippet(user, body) {
     [...values, id, user.id, fork?.id || null],
   );
   if (fork) await notify(fork.author_id, 'fork', user.id, id);
+  if (values[5] === 'public') events.emit('published', id);
   return { id };
 }
 

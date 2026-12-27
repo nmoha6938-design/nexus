@@ -1,10 +1,11 @@
 import {
-  ButtonStyle, LabelBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, time,
+  ButtonStyle, LabelBuilder, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, time,
 } from 'discord.js';
 import { config } from '../config.js';
 import { BADGES, DEV_ROLES, LANGUAGES, LEVELS, STATUSES } from '../catalog.js';
 import { BADGE_ICONS } from '../icons.js';
 import * as S from '../services.js';
+import * as C from '../community.js';
 import { translator } from './strings.js';
 import { e } from './emojis.js';
 import {
@@ -188,12 +189,104 @@ async function helpCommand(i, t) {
     ['chart', '/dashboard', 'help_dashboard'], ['plus', '/publish', 'help_publish'], ['search', '/search', 'help_search'],
     ['code', '/snippet', 'help_snippet'], ['clock', '/latest', 'help_latest'], ['trophy', '/top', 'help_top'],
     ['sparkles', '/badges', 'help_badges'], ['globe', '/language', 'help_language'],
+    ['dice', '/random', 'help_random'], ['level', '/rank', 'help_rank'], ['target', '/challenge', 'help_challenge'],
+    ['help', '/request', 'help_request'], ['book', '/requests', 'help_requests'], ['rss', '/feed', 'help_feed'],
   ];
   if (i.user.id === config.ownerId) rows.push(['crown', '/owner', 'help_owner']);
   return ephemeral(card({
     title: `${e('book')} ${t('help_title')}`,
     sections: [rows.map(([icon, name, key]) => `${e(icon)} \`${name}\`  ${t(key)}`).join('\n')],
     rows: [[linkButton(t('open_site'), site('/'), 'globe')]],
+  }));
+}
+
+/* ---------- community ---------- */
+
+async function rank(i, t, lang, me) {
+  const user = i.options.getUser('user') || i.user;
+  const record = user.id === me.id ? me : await S.getUser(user.id);
+  if (!record) throw new S.AppError('user_unknown');
+  const l = S.level(await S.userStats(record.id));
+  const filled = Math.round(((l.xp - l.floor) / (l.next - l.floor)) * 12);
+  return card({
+    title: `${e('level')} ${safe(record.display_name)}`,
+    thumbnail: S.avatarUrl(record),
+    sections: [
+      [stat('trophy', t('level'), l.level), stat('bolt', t('xp'), l.xp)].join('\n'),
+      `\`${'▰'.repeat(filled)}${'▱'.repeat(12 - filled)}\`  ${l.next - l.xp} ${t('to_next')}`,
+    ],
+  });
+}
+
+async function challengeCard(t) {
+  const current = (await C.listChallenges()).find((c) => c.active);
+  if (!current) return card({ title: `${e('target')} ${t('challenge')}`, subtitle: t('no_challenge') });
+  const { list } = await C.getChallenge(current.id);
+  return card({
+    color: GOLD,
+    title: `${e('target')} ${safe(current.title, 100)}`,
+    subtitle: safe(current.description, 900),
+    sections: [
+      [
+        current.language ? stat('code', t('language_word'), LANGUAGES[current.language][0]) : null,
+        stat('clock', t('ends'), time(Math.floor(current.ends_at / 1000), 'R')),
+        stat('users', t('entries'), list.length),
+      ].filter(Boolean).join('\n'),
+      list.slice(0, 5).map((x, n) => `**${n + 1}.** [${safe(x.title, 50)}](${site(`/s/${x.snippet_id}`)}) — ${safe(x.display_name, 30)} · ${e('heart')} ${x.likes}`).join('\n'),
+    ],
+    rows: [[linkButton(t('join_challenge'), site('/challenges'), 'target')]],
+  });
+}
+
+async function requestsCard(t) {
+  const open = (await C.listRequests('open')).slice(0, 8);
+  return card({
+    title: `${e('help')} ${t('requests')}`,
+    subtitle: open.length
+      ? open.map((r) => `${e(`l_${r.language}`)} [${safe(r.title, 60)}](${site(`/r/${r.id}`)})\n-# ${safe(r.display_name, 30)} · ${r.answers} ${t('answers')}`).join('\n')
+      : t('no_requests'),
+    rows: [[linkButton(t('open_site'), site('/requests'), 'link')]],
+  });
+}
+
+async function feedCommand(i, t, lang) {
+  if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) throw new S.AppError('feed_admin', 403);
+  if (i.options.getSubcommand() === 'off') {
+    await C.removeFeed(i.guildId);
+    return ephemeral(notice('Nexus', t('feed_off'), undefined, 'rss'));
+  }
+  const channel = i.options.getChannel('channel');
+  const mine = channel.permissionsFor?.(i.client.user);
+  if (mine && !mine.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) throw new S.AppError('feed_perms', 403);
+  await C.setFeed(i.guildId, channel.id, i.options.getString('language'), lang);
+  return ephemeral(notice('Nexus', `${t('feed_on')} <#${channel.id}>`, undefined, 'rss'));
+}
+
+function requestModal(t) {
+  const input = (id, style, max) => new TextInputBuilder().setCustomId(id).setStyle(style).setMaxLength(max).setRequired(true);
+  const languages = new StringSelectMenuBuilder().setCustomId('language')
+    .addOptions(Object.entries(LANGUAGES).slice(0, 25).map(([value, [name]]) => ({ label: name, value })));
+  return new ModalBuilder()
+    .setCustomId('request:submit')
+    .setTitle(t('modal_request'))
+    .addLabelComponents(
+      new LabelBuilder().setLabel(t('f_title')).setTextInputComponent(input('title', TextInputStyle.Short, 120)),
+      new LabelBuilder().setLabel(t('f_language')).setStringSelectMenuComponent(languages),
+      new LabelBuilder().setLabel(t('f_details')).setTextInputComponent(input('body', TextInputStyle.Paragraph, 1500)),
+    );
+}
+
+async function requestSubmit(i, t, me) {
+  const f = i.fields;
+  const { id } = await C.createRequest(me, {
+    title: f.getTextInputValue('title'),
+    language: f.getStringSelectValues('language')[0],
+    body: f.getTextInputValue('body'),
+  });
+  return ephemeral(card({
+    color: 0x22c55e,
+    title: `${e('check')} ${t('request_sent')}`,
+    rows: [[linkButton(t('open_request'), site(`/r/${id}`), 'link')]],
   }));
 }
 
@@ -279,6 +372,16 @@ async function ownerCommand(i, t, lang, me) {
     await S.deleteSnippet(me, id);
     return done(t('done'), `${t('deleted')}: \`${safe(id, 20)}\``);
   }
+  if (sub === 'challenge') {
+    const title = i.options.getString('title');
+    await C.createChallenge(me, {
+      title,
+      description: i.options.getString('description'),
+      days: i.options.getInteger('days'),
+      language: i.options.getString('language'),
+    });
+    return done(t('challenge_started'), safe(title));
+  }
   if (sub === 'announce') {
     const { sent } = await S.broadcast(me, i.options.getString('message'));
     return done(t('done'), `${t('announced')} ${sent}`);
@@ -346,6 +449,11 @@ const slash = {
     return ephemeral(notice('Nexus', translator(next)('language_set')));
   },
   owner: ownerCommand,
+  random: async (i, t, lang, me) => snippetCard(t, await S.getSnippet((await C.randomSnippet(i.options.getString('language'))).id, me)),
+  rank,
+  challenge: (i, t) => challengeCard(t),
+  requests: (i, t) => requestsCard(t),
+  feed: feedCommand,
 };
 
 async function autocomplete(i) {
@@ -370,9 +478,13 @@ export async function handleInteraction(i) {
     if (i.isChatInputCommand()) {
       // A modal must be the first response, so it can't be deferred.
       if (i.commandName === 'publish') return await i.showModal(await publishModal(i, t, lang, me));
+      if (i.commandName === 'request') {
+        await S.assertWritable(me, 'publishing');
+        return await i.showModal(requestModal(t));
+      }
       const settings = await S.getSettings();
       if (settings.maintenance && !S.isStaff(me)) throw new S.AppError('maintenance', 503);
-      const privately = ['dashboard', 'help', 'language', 'owner'].includes(i.commandName);
+      const privately = ['dashboard', 'help', 'language', 'owner', 'feed'].includes(i.commandName);
       await i.deferReply(privately ? { flags: 'Ephemeral' } : {});
       const reply = await slash[i.commandName](i, t, lang, me);
       return await i.editReply(reply);
@@ -382,6 +494,7 @@ export async function handleInteraction(i) {
     if (i.isStringSelectMenu() && i.customId === 'snippet:pick') {
       return await i.reply(ephemeral(snippetCard(t, await S.getSnippet(i.values[0], me))));
     }
+    if (i.isModalSubmit() && i.customId === 'request:submit') return await i.reply(await requestSubmit(i, t, me));
     if (i.isModalSubmit() && i.customId === 'publish:submit') return await i.reply(await publishSubmit(i, t, lang, me));
   } catch (err) {
     if (!(err instanceof S.AppError)) console.error('Interaction:', err);

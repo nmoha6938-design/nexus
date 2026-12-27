@@ -71,6 +71,9 @@ export const BADGES = [
   { id: 'polyglot', icon: 'languages', color: '#10b981', ar: ['متعدد اللغات', 'نشر بخمس لغات مختلفة'], en: ['Polyglot', 'Published in five languages'], earned: (u, s) => s.languages >= 5 },
   { id: 'helpful', icon: 'messages-square', color: '#f97316', ar: ['متعاون', 'كتب 20 تعليقاً'], en: ['Helpful', 'Wrote 20 comments'], earned: (u, s) => s.comments >= 20 },
   { id: 'influencer', icon: 'users', color: '#ef4444', ar: ['صاحب جمهور', 'يتابعه 10 أعضاء'], en: ['Followed', '10 followers'], earned: (u, s) => s.followers >= 10 },
+  { id: 'solver', icon: 'lightbulb', color: '#eab308', ar: ['حلّال المشاكل', 'اختير رده حلاً لطلب كود'], en: ['Problem solver', 'An answer was accepted'], earned: (u, s) => s.solved >= 1 },
+  { id: 'challenger', icon: 'target', color: '#f43f5e', ar: ['متحدٍّ', 'شارك في تحدٍّ برمجي'], en: ['Challenger', 'Entered a code challenge'], earned: (u, s) => s.entries >= 1 },
+  { id: 'curator', icon: 'folder', color: '#0891b2', ar: ['منسّق', 'أنشأ مجموعة أكواد'], en: ['Curator', 'Created a collection'], earned: (u, s) => s.collections >= 1 },
 ];
 
 // UI emojis uploaded to the Discord application: key -> [lucide icon, color]
@@ -84,4 +87,6 @@ export const UI_EMOJIS = {
   plus: ['plus', '#22c55e'], trash: ['trash-2', '#ef4444'], megaphone: ['megaphone', '#f97316'], lock: ['lock', '#94a3b8'],
   globe: ['globe', '#06b6d4'], server: ['server', '#8b5cf6'], refresh: ['refresh-cw', '#14b8a6'], book: ['book-open', '#6366f1'],
   message: ['message-square', '#10b981'], terminal: ['terminal', '#22c55e'], wrench: ['wrench', '#f97316'], sparkles: ['sparkles', '#a855f7'],
+  dice: ['dices', '#8b5cf6'], level: ['trending-up', '#22c55e'], target: ['target', '#f43f5e'], help: ['circle-question-mark', '#0ea5e9'],
+  rss: ['rss', '#f97316'], folder: ['folder', '#0891b2'],
 };
