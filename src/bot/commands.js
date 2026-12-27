@@ -28,6 +28,7 @@ export const commands = [
     o.setName('language').setDescription(d('Choose', 'اختر')).setRequired(true)
       .addChoices({ name: 'العربية', value: 'ar' }, { name: 'English', value: 'en' })),
   command('help', 'All commands', 'كل الأوامر'),
+  command('ticket', 'Open a support ticket', 'فتح تذكرة دعم'),
   command('random', 'A random snippet', 'كود عشوائي')
     .addStringOption((o) => o.setName('language').setDescription(d('Programming language', 'لغة البرمجة')).addChoices(...languageChoices.slice(0, 25))),
   command('rank', 'Level and XP', 'المستوى ونقاط الخبرة').addUserOption(userOption('Member', 'العضو')),

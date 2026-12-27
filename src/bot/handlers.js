@@ -6,6 +6,7 @@ import { BADGES, DEV_ROLES, LANGUAGES, LEVELS, STATUSES } from '../catalog.js';
 import { BADGE_ICONS } from '../icons.js';
 import * as S from '../services.js';
 import * as C from '../community.js';
+import * as T from '../tickets.js';
 import { translator } from './strings.js';
 import { e } from './emojis.js';
 import {
@@ -190,7 +191,7 @@ async function helpCommand(i, t) {
     ['code', '/snippet', 'help_snippet'], ['clock', '/latest', 'help_latest'], ['trophy', '/top', 'help_top'],
     ['sparkles', '/badges', 'help_badges'], ['globe', '/language', 'help_language'],
     ['dice', '/random', 'help_random'], ['level', '/rank', 'help_rank'], ['target', '/challenge', 'help_challenge'],
-    ['help', '/request', 'help_request'], ['book', '/requests', 'help_requests'], ['rss', '/feed', 'help_feed'],
+    ['help', '/request', 'help_request'], ['book', '/requests', 'help_requests'], ['rss', '/feed', 'help_feed'], ['help', '/ticket', 'help_ticket'],
   ];
   if (i.user.id === config.ownerId) rows.push(['crown', '/owner', 'help_owner']);
   return ephemeral(card({
@@ -287,6 +288,34 @@ async function requestSubmit(i, t, me) {
     color: 0x22c55e,
     title: `${e('check')} ${t('request_sent')}`,
     rows: [[linkButton(t('open_request'), site(`/r/${id}`), 'link')]],
+  }));
+}
+
+function ticketModal(t) {
+  const input = (id, style, max) => new TextInputBuilder().setCustomId(id).setStyle(style).setMaxLength(max).setRequired(true);
+  const categories = new StringSelectMenuBuilder().setCustomId('category')
+    .addOptions(T.CATEGORIES.map((value) => ({ label: t(`cat_${value}`), value })));
+  return new ModalBuilder()
+    .setCustomId('ticket:submit')
+    .setTitle(t('modal_ticket'))
+    .addLabelComponents(
+      new LabelBuilder().setLabel(t('f_subject')).setTextInputComponent(input('subject', TextInputStyle.Short, 100)),
+      new LabelBuilder().setLabel(t('f_category')).setStringSelectMenuComponent(categories),
+      new LabelBuilder().setLabel(t('f_details')).setTextInputComponent(input('body', TextInputStyle.Paragraph, 3000)),
+    );
+}
+
+async function ticketSubmit(i, t, me) {
+  const f = i.fields;
+  const { id } = await T.create(me, {
+    subject: f.getTextInputValue('subject'),
+    category: f.getStringSelectValues('category')[0],
+    body: f.getTextInputValue('body'),
+  });
+  return ephemeral(card({
+    color: 0x22c55e,
+    title: `${e('check')} ${t('ticket_sent')} #${id}`,
+    rows: [[linkButton(t('open_site'), site(`/dashboard?tab=tickets&t=${id}`), 'link')]],
   }));
 }
 
@@ -482,6 +511,7 @@ export async function handleInteraction(i) {
         await S.assertWritable(me, 'publishing');
         return await i.showModal(requestModal(t));
       }
+      if (i.commandName === 'ticket') return await i.showModal(ticketModal(t));
       const settings = await S.getSettings();
       if (settings.maintenance && !S.isStaff(me)) throw new S.AppError('maintenance', 503);
       const privately = ['dashboard', 'help', 'language', 'owner', 'feed'].includes(i.commandName);
@@ -494,6 +524,7 @@ export async function handleInteraction(i) {
     if (i.isStringSelectMenu() && i.customId === 'snippet:pick') {
       return await i.reply(ephemeral(snippetCard(t, await S.getSnippet(i.values[0], me))));
     }
+    if (i.isModalSubmit() && i.customId === 'ticket:submit') return await i.reply(await ticketSubmit(i, t, me));
     if (i.isModalSubmit() && i.customId === 'request:submit') return await i.reply(await requestSubmit(i, t, me));
     if (i.isModalSubmit() && i.customId === 'publish:submit') return await i.reply(await publishSubmit(i, t, lang, me));
   } catch (err) {

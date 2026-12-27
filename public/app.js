@@ -1,9 +1,10 @@
 import { t, lang, pick, setLang } from './i18n.js';
 import community from './community.js';
+import inbox from './inbox.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const view = $('#view');
-const state = { me: null, staff: false, unread: 0, meta: null };
+const state = { me: null, staff: false, unread: 0, chats: 0, meta: null };
 const PREVIEWABLE = ['html', 'css', 'javascript'];
 
 const theme = () => (localStorage.getItem('theme') === 'light' ? 'light' : 'dark');
@@ -102,6 +103,8 @@ const needLogin = () => {
 
 const more = community({ state, view, $, api, esc, icon, ask, go: (p) => go(p), refresh: () => refresh(), toast, login: () => login(), needLogin, heading, grid, langIcon, langName, verified, date, num, options, languageOptions, highlight });
 
+const talk = inbox({ state, $, api, esc, icon, ask, go: (p) => go(p), refresh: () => refresh(), toast, login: () => login(), needLogin, verified, date, num, options, highlight, attempt });
+
 /* ---------- chrome ---------- */
 
 function chrome() {
@@ -117,7 +120,8 @@ function chrome() {
     <div class="tools">
       <button class="icon-btn" data-action="theme" aria-label="${t('theme')}" title="${t('theme')}">${icon(theme() === 'light' ? 'moon' : 'sun')}</button>
       <button class="icon-btn text" data-action="lang">${icon('globe')}${lang === 'ar' ? 'EN' : 'عربي'}</button>
-      ${me ? `<a class="btn primary" href="/new">${icon('plus')}<span>${t('publish')}</span></a>
+      ${me ? `<a class="icon-btn" href="/dashboard?tab=chat" aria-label="${t('chat')}" title="${t('chat')}">${icon('messages-square')}${state.chats ? `<i class="dot">${Math.min(state.chats, 99)}</i>` : ''}</a>
+        <a class="btn primary" href="/new">${icon('plus')}<span>${t('publish')}</span></a>
         <a class="icon-btn" href="/notifications" aria-label="${t('notifications')}">${icon('bell')}${state.unread ? `<i class="dot">${Math.min(state.unread, 99)}</i>` : ''}</a>
         <a class="avatar-link" href="/u/${esc(me.id)}" title="${t('profile')}"><img src="${esc(me.avatar_url)}" alt=""></a>`
       : `<button class="btn discord" data-action="login">${icon('log-in')}<span>${t('login')}</span></button>`}
@@ -271,7 +275,7 @@ async function profilePage(id) {
         <img class="avatar-xl" src="${esc(u.avatar_url)}" alt="">
         <div class="row between"><div><h1><bdi>${esc(u.display_name)}</bdi> ${verified(u)}</h1><p class="muted" dir="ltr">@${esc(u.username)}</p></div>
           ${mine ? `<div class="row"><a class="btn" href="/settings">${icon('settings')}${t('settings')}</a><button class="btn ghost" data-action="logout">${icon('log-out')}${t('logout')}</button></div>`
-            : `<button class="btn ${data.following ? '' : 'primary'}" data-action="follow" data-id="${esc(u.id)}">${icon(data.following ? 'user-check' : 'user-plus')}${t(data.following ? 'unfollow' : 'follow')}</button>`}</div>
+            : `<div class="row"><button class="btn" data-action="message" data-id="${esc(u.id)}">${icon('message-square')}${t('send_message')}</button><button class="btn ${data.following ? '' : 'primary'}" data-action="follow" data-id="${esc(u.id)}">${icon(data.following ? 'user-check' : 'user-plus')}${t(data.following ? 'unfollow' : 'follow')}</button></div>`}</div>
         <p class="bio">${esc(u.bio) || `<span class="muted">${t('no_bio')}</span>`}</p>
         <div class="row">
           ${u.status ? `<em class="chip on">${icon('activity')}${esc(pick(state.meta.statuses[u.status]))}</em>` : ''}
@@ -323,6 +327,15 @@ function settingsPage() {
 async function dashboard() {
   if (!state.me) return needLogin();
   const tab = new URLSearchParams(location.search).get('tab') || 'mine';
+  const tabs = [['mine', 'file-code', 'my_snippets'], ['chat', 'messages-square', 'chat'], ['tickets', 'flag', 'tickets'], ['saved', 'bookmark', 'saved'], ['collections', 'folder', 'collections'], ['following', 'users', 'following_feed'], ['badges', 'award', 'my_badges']];
+  const nav = `<div class="tabs">${tabs.map(([k, i, label]) => `<a href="/dashboard?tab=${k}" class="${tab === k ? 'active' : ''}">${icon(i)}${t(label)}${k === 'chat' && state.chats ? `<i class="count">${Math.min(state.chats, 99)}</i>` : ''}</a>`).join('')}</div>`;
+  const top = heading(t('dashboard'), 'layout-dashboard', `<a class="btn" href="/settings">${icon('settings')}${t('settings')}</a>`);
+  if (tab === 'chat' || tab === 'tickets') {
+    view.innerHTML = `<section>${top}${nav}<div id="inbox"></div></section>`;
+    await (tab === 'chat' ? talk.chatView : talk.ticketsView)($('#inbox'));
+    if (tab === 'chat') await badges();
+    return;
+  }
   const data = await api('/me/dashboard');
   const s = data.stats;
   let body;
@@ -339,11 +352,10 @@ async function dashboard() {
   } else {
     body = grid((await api(`/snippets?${tab}=1&limit=30`)).items);
   }
-  const tabs = [['mine', 'file-code', 'my_snippets'], ['saved', 'bookmark', 'saved'], ['collections', 'folder', 'collections'], ['following', 'users', 'following_feed'], ['badges', 'award', 'my_badges']];
-  view.innerHTML = `<section>${heading(t('dashboard'), 'layout-dashboard', `<a class="btn" href="/settings">${icon('settings')}${t('settings')}</a>`)}
+  view.innerHTML = `<section>${top}${nav}
     ${more.levelBar(data.level)}
     <div class="stats">${stat('code-xml', s.snippets, t('snippets'))}${stat('heart', s.likes, t('likes'))}${stat('eye', s.views, t('views'))}${stat('copy', s.copies, t('copies'))}${stat('users', s.followers, t('followers'))}</div>
-    <div class="tabs">${tabs.map(([k, i, label]) => `<a href="/dashboard?tab=${k}" class="${tab === k ? 'active' : ''}">${icon(i)}${t(label)}</a>`).join('')}</div>${body}</section>`;
+    ${body}</section>`;
   highlight();
 }
 
@@ -368,7 +380,7 @@ async function notificationsPage() {
   const rows = await api('/notifications');
   state.unread = 0;
   chrome();
-  const icons = { like: 'heart', comment: 'message-square', follow: 'user-plus', fork: 'git-fork', report: 'flag', badge: 'award', featured: 'star', hidden: 'lock', removed: 'trash-2', verified: 'badge-check', broadcast: 'megaphone', answer: 'messages-square', solved: 'circle-check-big', challenge: 'target' };
+  const icons = { like: 'heart', comment: 'message-square', follow: 'user-plus', fork: 'git-fork', report: 'flag', badge: 'award', featured: 'star', hidden: 'lock', removed: 'trash-2', verified: 'badge-check', broadcast: 'megaphone', answer: 'messages-square', solved: 'circle-check-big', challenge: 'target', group_added: 'users', ticket: 'flag', ticket_reply: 'messages-square', ticket_closed: 'check' };
   view.innerHTML = `<section class="narrow">${heading(t('notifications'), 'bell')}<div class="table">${rows.map((n) => {
     const href = n.link ? n.link : n.snippet_id ? `/s/${n.snippet_id}` : n.type === 'follow' ? `/u/${n.actor_id}` : null;
     const inner = `${icon(icons[n.type] || 'bell')}<span class="grow">${n.actor ? `<b>${esc(n.actor)}</b> ` : ''}${t(`n_${n.type}`)}
@@ -447,7 +459,7 @@ function notFound() {
 const routes = [
   [/^\/$/, home], [/^\/explore$/, explore], [/^\/new$/, () => editor()], [/^\/s\/([\w-]+)\/edit$/, editor], [/^\/s\/([\w-]+)$/, snippetPage],
   [/^\/u\/(\d+)$/, profilePage], [/^\/settings$/, settingsPage], [/^\/dashboard$/, dashboard], [/^\/leaderboard$/, leaderboardPage],
-  [/^\/badges$/, badgesPage], [/^\/notifications$/, notificationsPage], [/^\/owner$/, ownerPage], ...more.routes,
+  [/^\/badges$/, badgesPage], [/^\/notifications$/, notificationsPage], [/^\/owner$/, ownerPage], ...more.routes, ...talk.routes,
 ];
 
 async function render({ keepScroll = false } = {}) {
@@ -467,6 +479,7 @@ const refresh = () => render({ keepScroll: true });
 
 const actions = {
   ...more.actions,
+  ...talk.actions,
   login,
   theme() {
     localStorage.setItem('theme', theme() === 'light' ? 'dark' : 'light');
@@ -582,6 +595,7 @@ const reloadMeta = async () => (state.meta = await api('/meta'));
 
 const forms = {
   ...more.forms,
+  ...talk.forms,
   filters: (form) => applyFilters(form),
   'user-search': (form) => go(`/owner?tab=users&q=${encodeURIComponent(form.q.value)}`),
   async comment(form) {
@@ -682,13 +696,36 @@ document.addEventListener('keydown', (event) => {
 
 window.addEventListener('popstate', () => render());
 
+async function badges() {
+  const me = await api('/me');
+  if (!me.user) return;
+  Object.assign(state, { unread: me.unread, chats: me.chats });
+  chrome();
+  const tab = $('.tabs a[href="/dashboard?tab=chat"]');
+  tab?.querySelector('.count')?.remove();
+  if (state.chats) tab?.insertAdjacentHTML('beforeend', `<i class="count">${Math.min(state.chats, 99)}</i>`);
+}
+
+function listen() {
+  let queue = Promise.resolve();
+  new EventSource('/api/stream').onmessage = (message) => {
+    const event = JSON.parse(message.data);
+    // One at a time, so a burst of messages cannot redraw out of order.
+    queue = queue.then(async () => {
+      await talk.onEvent(event);
+      if (event.type !== 'typing') await badges();
+    }).catch(() => {});
+  };
+}
+
 async function start() {
   const [me] = await Promise.all([api('/me'), reloadMeta()]);
-  Object.assign(state, { me: me.user, unread: me.unread || 0, staff: !!me.staff });
+  Object.assign(state, { me: me.user, unread: me.unread || 0, chats: me.chats || 0, staff: !!me.staff });
   const params = new URLSearchParams(location.search);
   const error = params.get('error');
   if (error) history.replaceState({}, '', location.pathname);
   await render();
+  if (state.me) listen();
   if (error) toast(t(`e_${error}`), true);
 }
 start();
