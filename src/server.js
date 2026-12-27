@@ -100,7 +100,7 @@ app.get('/auth/discord', authLimit, (req, res) => {
   res.redirect(`https://discord.com/oauth2/authorize?${params}`);
 });
 
-app.get('/auth/discord/callback', authLimit, async (req, res) => {
+app.get('/auth/callback', authLimit, async (req, res) => {
   const { code, state } = req.query;
   if (!code || !state || state !== req.session.oauthState) return res.redirect('/?error=oauth_failed');
   try {
