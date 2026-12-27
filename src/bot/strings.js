@@ -20,7 +20,7 @@ export const STRINGS = {
 
     challenge_over: 'انتهى هذا التحدي.', entry_invalid: 'اختر كوداً عاماً من أكوادك.', entry_language: 'لغة الكود لا تطابق لغة التحدي.', comment_empty: 'اكتب التفاصيل.',
     level: 'المستوى', xp: 'نقاط الخبرة', to_next: 'للمستوى التالي', challenge: 'التحدي الحالي', no_challenge: 'لا يوجد تحدٍّ حالياً.', ends: 'ينتهي', entries: 'المشاركات', join_challenge: 'المشاركة في التحدي',
-    requests: 'طلبات الأكواد', no_requests: 'لا توجد طلبات مفتوحة.', answers: 'ردود', modal_request: 'طلب كود', f_details: 'ما الذي تحتاجه؟', request_sent: 'تم نشر طلبك', open_request: 'فتح الطلب',
+    requests: 'طلبات الأكواد', no_requests: 'لا توجد طلبات مفتوحة.', answers: 'ردود', modal_request: 'طلب كود', modal_ticket: 'تذكرة دعم', f_subject: 'الموضوع', f_category: 'النوع', cat_support: 'دعم', cat_report: 'بلاغ', cat_suggestion: 'اقتراح', cat_other: 'أخرى', ticket_sent: 'فُتحت تذكرتك', help_ticket: 'فتح تذكرة دعم', ticket_limit: 'لديك 5 تذاكر مفتوحة. أغلق إحداها أولاً.', message_empty: 'اكتب النص.', f_details: 'ما الذي تحتاجه؟', request_sent: 'تم نشر طلبك', open_request: 'فتح الطلب',
     feed_on: 'ستُنشر الأكواد الجديدة في', feed_off: 'تم إيقاف النشر التلقائي.', feed_perms: 'لا أملك صلاحية رؤية القناة أو الإرسال فيها.', feed_admin: 'تحتاج صلاحية إدارة السيرفر.', new_snippet: 'كود جديد في Nexus', challenge_started: 'بدأ التحدي',
     help_random: 'كود عشوائي', help_rank: 'المستوى ونقاط الخبرة', help_challenge: 'التحدي البرمجي الحالي', help_requests: 'طلبات الأكواد المفتوحة', help_request: 'اطلب كوداً من المجتمع', help_feed: 'نشر الأكواد الجديدة في قناة',
     about: 'مكتبة أكواد مفتوحة: انشر، اكتشف، وشارك.',
@@ -75,7 +75,7 @@ export const STRINGS = {
 
     challenge_over: 'This challenge has ended.', entry_invalid: 'Choose one of your public snippets.', entry_language: 'The snippet language does not match the challenge.', comment_empty: 'Write the details.',
     level: 'Level', xp: 'Experience points', to_next: 'to the next level', challenge: 'Current challenge', no_challenge: 'No challenge is running.', ends: 'Ends', entries: 'Entries', join_challenge: 'Join the challenge',
-    requests: 'Code requests', no_requests: 'No open requests.', answers: 'answers', modal_request: 'Ask for code', f_details: 'What do you need?', request_sent: 'Your request is up', open_request: 'Open request',
+    requests: 'Code requests', no_requests: 'No open requests.', answers: 'answers', modal_request: 'Ask for code', modal_ticket: 'Support ticket', f_subject: 'Subject', f_category: 'Type', cat_support: 'Support', cat_report: 'Report', cat_suggestion: 'Suggestion', cat_other: 'Other', ticket_sent: 'Your ticket is open', help_ticket: 'Open a support ticket', ticket_limit: 'You have 5 open tickets. Close one first.', message_empty: 'Write a message.', f_details: 'What do you need?', request_sent: 'Your request is up', open_request: 'Open request',
     feed_on: 'New snippets will be posted in', feed_off: 'The feed is off.', feed_perms: 'I cannot view or send messages in that channel.', feed_admin: 'You need the Manage Server permission.', new_snippet: 'New on Nexus', challenge_started: 'Challenge started',
     help_random: 'A random snippet', help_rank: 'Level and XP', help_challenge: 'Current code challenge', help_requests: 'Open code requests', help_request: 'Ask the community for code', help_feed: 'Post new snippets in a channel',
     about: 'An open code library: publish, discover and share.',

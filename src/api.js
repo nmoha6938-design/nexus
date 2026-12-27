@@ -6,10 +6,13 @@ import { LANGUAGES, DEV_ROLES, STATUSES, LEVELS, BADGES } from './catalog.js';
 import { BADGE_ICONS } from './icons.js';
 import * as S from './services.js';
 import * as C from './community.js';
+import * as Chat from './chat.js';
+import * as T from './tickets.js';
+import { stream } from './live.js';
 
 const api = express.Router();
 
-api.use(rateLimit({ windowMs: 60_000, limit: 240, message: { error: 'slow_down' } }));
+api.use(rateLimit({ windowMs: 60_000, limit: 600, message: { error: 'slow_down' } }));
 api.use(express.json({ limit: '300kb' }));
 // A custom header can't be sent cross-site without a CORS preflight, which we never allow.
 api.use((req, res, next) => {
@@ -25,7 +28,7 @@ const send = (fn) => async (req, res) => res.json(await fn(req));
 api.get('/me', send(async (req) => {
   if (!req.user) return { user: null };
   const unread = await one('SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND NOT is_read', [req.user.id]);
-  return { user: S.publicUser(req.user), unread: unread.n, staff: S.isStaff(req.user) };
+  return { user: S.publicUser(req.user), unread: unread.n, chats: await Chat.unreadCount(req.user), staff: S.isStaff(req.user) };
 }));
 
 api.get('/meta', send(async () => ({
@@ -129,6 +132,32 @@ api.post('/challenges', auth, send((req) => C.createChallenge(req.user, req.body
 api.get('/challenges/:id', send((req) => C.getChallenge(req.params.id)));
 api.delete('/challenges/:id', auth, send((req) => C.deleteChallenge(req.user, req.params.id)));
 api.post('/challenges/:id/enter', auth, send((req) => C.enterChallenge(req.user, req.params.id, String(req.body.snippet))));
+
+api.get('/stream', auth, stream);
+api.get('/people', auth, send((req) => Chat.findUsers(req.user, req.query.q)));
+
+api.get('/chats', auth, send(async (req) => ({ rooms: await Chat.listRooms(req.user), groups: await Chat.publicGroups(req.user) })));
+api.post('/chats', auth, send((req) => Chat.createGroup(req.user, req.body)));
+api.post('/chats/dm', auth, send((req) => Chat.directRoom(req.user, req.body.user)));
+api.post('/chats/join', auth, send((req) => Chat.join(req.user, req.body)));
+api.get('/chats/:id', auth, send((req) => Chat.getRoom(req.user, req.params.id)));
+api.put('/chats/:id', auth, send((req) => Chat.updateGroup(req.user, req.params.id, req.body)));
+api.delete('/chats/:id', auth, send((req) => Chat.deleteGroup(req.user, req.params.id)));
+api.get('/chats/:id/messages', auth, send((req) => Chat.messages(req.user, req.params.id, req.query.before)));
+api.post('/chats/:id/messages', auth, send((req) => Chat.sendMessage(req.user, req.params.id, req.body)));
+api.delete('/chats/:id/messages/:message', auth, send((req) => Chat.deleteMessage(req.user, req.params.id, req.params.message)));
+api.post('/chats/:id/pin', auth, send((req) => Chat.pin(req.user, req.params.id, req.body.message)));
+api.post('/chats/:id/typing', auth, send((req) => Chat.typing(req.user, req.params.id)));
+api.post('/chats/:id/invite', auth, send((req) => Chat.resetInvite(req.user, req.params.id)));
+api.post('/chats/:id/leave', auth, send((req) => Chat.leave(req.user, req.params.id)));
+api.post('/chats/:id/members', auth, send((req) => Chat.addMember(req.user, req.params.id, req.body.user)));
+api.post('/chats/:id/members/:user', auth, send((req) => Chat.memberAction(req.user, req.params.id, req.params.user, req.body.action, req.body.value)));
+
+api.get('/tickets', auth, send((req) => T.list(req.user, req.query)));
+api.post('/tickets', auth, send((req) => T.create(req.user, req.body)));
+api.get('/tickets/:id', auth, send((req) => T.get(req.user, req.params.id)));
+api.put('/tickets/:id', auth, send((req) => T.update(req.user, req.params.id, req.body)));
+api.post('/tickets/:id/messages', auth, send((req) => T.reply(req.user, req.params.id, req.body)));
 
 /* administration — every service call re-checks the actor's rank */
 const admin = express.Router();
