@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { previewPage, PREVIEWABLE } from './preview.js';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,7 +140,37 @@ app.get('/raw/:id', async (req, res) => {
   res.type('text/plain; charset=utf-8').send(snippet.code);
 });
 
+// Runs member code in an opaque origin: the sandbox directive cuts it off from cookies and the API.
+app.get('/preview/:id', async (req, res) => {
+  const snippet = await getSnippet(req.params.id, req.user);
+  if (!PREVIEWABLE.includes(snippet.language)) return res.sendStatus(404);
+  res.set(
+    'Content-Security-Policy',
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data:; font-src https: data:; frame-ancestors 'self' https://railway.com",
+  );
+  res.type('html').send(previewPage(snippet));
+});
+
 app.use('/api', api);
+
+const indexHtml = readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+const attr = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// Link previews: Discord reads these tags when a snippet link is pasted.
+app.get('/s/:id', async (req, res, next) => {
+  const snippet = await getSnippet(req.params.id, null).catch(() => null);
+  if (!snippet) return next();
+  const meta = {
+    'og:site_name': 'Nexus',
+    'og:title': `${snippet.title} · ${LANGUAGES[snippet.language][0]}`,
+    'og:description': snippet.description || `${snippet.display_name} — Nexus`,
+    'og:url': `${config.publicUrl}/s/${snippet.id}`,
+    'og:image': `${config.publicUrl}/nexus-icon.png`,
+    'theme-color': '#6d5efc',
+  };
+  const tags = Object.entries(meta).map(([k, v]) => `<meta ${k.startsWith('og:') ? 'property' : 'name'}="${k}" content="${attr(v)}">`).join('');
+  res.type('html').send(indexHtml.replace('</head>', () => `${tags}</head>`));
+});
 
 app.get('/{*path}', (req, res) => res.sendFile(path.join(root, 'public', 'index.html')));
 

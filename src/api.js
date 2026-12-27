@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { LANGUAGES, DEV_ROLES, STATUSES, LEVELS, BADGES } from './catalog.js';
 import { BADGE_ICONS } from './icons.js';
 import * as S from './services.js';
+import * as C from './community.js';
 
 const api = express.Router();
 
@@ -60,7 +61,7 @@ api.get('/me/dashboard', auth, send(async (req) => {
      FROM snippets s WHERE author_id=$1 ORDER BY created_at DESC LIMIT 100`,
     [req.user.id],
   );
-  return { stats, badges, snippets: top };
+  return { stats, level: S.level(stats), badges, snippets: top };
 }));
 
 api.get('/notifications', auth, send(async (req) => {
@@ -106,6 +107,28 @@ api.get('/badges', send(async () => [
   ...BADGES.map(({ id, icon, color, ar, en }) => ({ id, icon, color, name_ar: ar[0], desc_ar: ar[1], name_en: en[0], desc_en: en[1] })),
   ...(await S.listBadges()),
 ]));
+
+api.get('/snippets/:id/similar', send((req) => C.similar(req.params.id, req.user)));
+api.get('/random', send((req) => C.randomSnippet(req.query.lang)));
+
+api.get('/requests', send((req) => C.listRequests(req.query.status)));
+api.post('/requests', auth, send((req) => C.createRequest(req.user, req.body)));
+api.get('/requests/:id', send((req) => C.getRequest(req.params.id)));
+api.delete('/requests/:id', auth, send((req) => C.deleteRequest(req.user, req.params.id)));
+api.post('/requests/:id/answers', auth, send((req) => C.answerRequest(req.user, req.params.id, req.body)));
+api.post('/requests/:id/solve', auth, send((req) => C.solveRequest(req.user, req.params.id, req.body.answer)));
+
+api.get('/users/:id/collections', send((req) => C.listCollections(req.params.id)));
+api.post('/collections', auth, send((req) => C.createCollection(req.user, req.body)));
+api.get('/collections/:id', send((req) => C.getCollection(req.params.id, req.user)));
+api.delete('/collections/:id', auth, send((req) => C.deleteCollection(req.user, req.params.id)));
+api.post('/collections/:id/items', auth, send((req) => C.setCollectionItem(req.user, req.params.id, String(req.body.snippet), req.body.add !== false)));
+
+api.get('/challenges', send(() => C.listChallenges()));
+api.post('/challenges', auth, send((req) => C.createChallenge(req.user, req.body)));
+api.get('/challenges/:id', send((req) => C.getChallenge(req.params.id)));
+api.delete('/challenges/:id', auth, send((req) => C.deleteChallenge(req.user, req.params.id)));
+api.post('/challenges/:id/enter', auth, send((req) => C.enterChallenge(req.user, req.params.id, String(req.body.snippet))));
 
 /* administration — every service call re-checks the actor's rank */
 const admin = express.Router();

@@ -3,10 +3,29 @@ import { config } from '../config.js';
 import { commands } from './commands.js';
 import { handleInteraction } from './handlers.js';
 import { syncEmojis } from './emojis.js';
+import { events, getSnippet } from '../services.js';
+import { feedsFor } from '../community.js';
+import { snippetCard } from './views.js';
+import { translator } from './strings.js';
 
 let client = null;
 
 export const botStatus = () => (client?.isReady() ? 'online' : config.botEnabled ? 'connecting' : 'disabled');
+
+async function postToFeeds(id) {
+  if (!client?.isReady()) return;
+  const snippet = await getSnippet(id, null);
+  for (const feed of await feedsFor(snippet.language)) {
+    try {
+      const channel = await client.channels.fetch(feed.channel_id);
+      const t = translator(feed.lang);
+      const message = snippetCard(t, snippet);
+      await channel.send(message);
+    } catch (err) {
+      console.error(`Feed ${feed.guild_id}:`, err.message);
+    }
+  }
+}
 
 export async function startBot() {
   if (!config.botEnabled) return console.log('Bot disabled (set BOT_ENABLED=true to run it).');
@@ -28,5 +47,6 @@ export async function startBot() {
   });
   client.on(Events.InteractionCreate, (i) => handleInteraction(i).catch((err) => console.error('Interaction:', err.message)));
   client.on(Events.Error, (err) => console.error('Discord:', err.message));
+  events.on('published', (id) => postToFeeds(id).catch((err) => console.error('Feed:', err.message)));
   await client.login(config.token);
 }

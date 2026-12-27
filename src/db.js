@@ -116,6 +116,57 @@ CREATE TABLE IF NOT EXISTS audit (
   target TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS link TEXT;
+CREATE TABLE IF NOT EXISTS code_requests (
+  id SERIAL PRIMARY KEY,
+  author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  language TEXT NOT NULL,
+  solution_id INT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS request_answers (
+  id SERIAL PRIMARY KEY,
+  request_id INT NOT NULL REFERENCES code_requests(id) ON DELETE CASCADE,
+  author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  snippet_id TEXT REFERENCES snippets(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS collections (
+  id SERIAL PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS collection_items (
+  collection_id INT REFERENCES collections(id) ON DELETE CASCADE,
+  snippet_id TEXT REFERENCES snippets(id) ON DELETE CASCADE,
+  added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (collection_id, snippet_id)
+);
+CREATE TABLE IF NOT EXISTS challenges (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  language TEXT,
+  ends_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS challenge_entries (
+  challenge_id INT REFERENCES challenges(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  snippet_id TEXT NOT NULL REFERENCES snippets(id) ON DELETE CASCADE,
+  PRIMARY KEY (challenge_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS feeds (
+  guild_id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL,
+  language TEXT,
+  lang TEXT NOT NULL DEFAULT 'ar'
+);
 `;
 
 export async function initDb() {

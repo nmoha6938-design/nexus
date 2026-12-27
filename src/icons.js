@@ -14,7 +14,7 @@ const WEB_ICONS = [
   ...new Set([
     ...Object.values(UI_EMOJIS).map((e) => e[0]),
     ...BADGES.map((b) => b.icon),
-    'house', 'compass', 'layout-dashboard', 'bell', 'log-in', 'log-out', 'pencil', 'git-fork', 'download', 'share-2',
+    'house', 'compass', 'folder', 'folder-plus', 'dices', 'sun', 'moon', 'play', 'circle-question-mark', 'rss', 'circle-check-big', 'layout-dashboard', 'bell', 'log-in', 'log-out', 'pencil', 'git-fork', 'download', 'share-2',
     'menu', 'history', 'arrow-left', 'calendar', 'github', 'briefcase', 'user-plus', 'user-check', 'send', 'flame',
     'award', 'gem', 'medal', 'target', 'lightbulb', 'coffee', 'bug', 'cpu', 'database', 'palette', 'gamepad-2', 'bot',
     'smartphone', 'cloud', 'key-round', 'file-code', 'trending-up', 'activity', 'scroll-text', 'sliders-horizontal',

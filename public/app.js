@@ -1,8 +1,14 @@
 import { t, lang, pick, setLang } from './i18n.js';
+import community from './community.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const view = $('#view');
 const state = { me: null, staff: false, unread: 0, meta: null };
+const PREVIEWABLE = ['html', 'css', 'javascript'];
+
+const theme = () => (localStorage.getItem('theme') === 'light' ? 'light' : 'dark');
+const applyTheme = () => (document.documentElement.dataset.theme = theme());
+applyTheme();
 
 /* ---------- helpers ---------- */
 
@@ -94,6 +100,8 @@ const needLogin = () => {
   view.innerHTML = `<div class="empty">${icon('lock', 'big')}<p>${t('login_needed')}</p><button class="btn discord" data-action="login">${icon('log-in')}${t('login')}</button></div>`;
 };
 
+const more = community({ state, view, $, api, esc, icon, ask, go: (p) => go(p), refresh: () => refresh(), toast, login: () => login(), needLogin, heading, grid, langIcon, langName, verified, date, num, options, languageOptions, highlight });
+
 /* ---------- chrome ---------- */
 
 function chrome() {
@@ -103,10 +111,11 @@ function chrome() {
   $('#header').innerHTML = `<div class="bar">
     <a class="brand" href="/"><img src="/logo.svg" alt="">Nexus</a>
     <button class="icon-btn menu-toggle" data-action="menu" aria-label="menu">${icon('menu')}</button>
-    <nav>${link('/', 'house', t('home'))}${link('/explore', 'compass', t('explore'))}${link('/leaderboard', 'trophy', t('leaderboard'))}${link('/badges', 'award', t('badges'))}
+    <nav>${link('/explore', 'compass', t('explore'))}${link('/requests', 'circle-question-mark', t('requests'))}${link('/challenges', 'target', t('challenges'))}${link('/leaderboard', 'trophy', t('leaderboard'))}${link('/badges', 'award', t('badges'))}
       ${me ? link('/dashboard', 'layout-dashboard', t('dashboard')) : ''}
       ${me && state.staff ? link('/owner', me.is_owner ? 'crown' : 'shield', t(me.is_owner ? 'owner' : 'staff')) : ''}</nav>
     <div class="tools">
+      <button class="icon-btn" data-action="theme" aria-label="${t('theme')}" title="${t('theme')}">${icon(theme() === 'light' ? 'moon' : 'sun')}</button>
       <button class="icon-btn text" data-action="lang">${icon('globe')}${lang === 'ar' ? 'EN' : 'عربي'}</button>
       ${me ? `<a class="btn primary" href="/new">${icon('plus')}<span>${t('publish')}</span></a>
         <a class="icon-btn" href="/notifications" aria-label="${t('notifications')}">${icon('bell')}${state.unread ? `<i class="dot">${Math.min(state.unread, 99)}</i>` : ''}</a>
@@ -137,6 +146,7 @@ async function home() {
       <img src="/logo.svg" alt="" class="hero-logo">
       <h1>${t('hero_title')}</h1><p>${t('hero_text')}</p>
       <div class="row center"><a class="btn primary lg" href="/explore">${icon('compass')}${t('browse')}</a>
+        ${s.snippets ? `<button class="btn lg" data-action="random">${icon('dices')}${t('random')}</button>` : ''}
         ${state.me ? `<a class="btn lg" href="/new">${icon('plus')}${t('publish')}</a>` : `<button class="btn discord lg" data-action="login">${icon('log-in')}${t('login')}</button>`}
         ${state.meta.invite ? `<a class="btn ghost lg" href="${esc(state.meta.invite)}" target="_blank" rel="noopener">${icon('bot')}${t('add_bot')}</a>` : ''}</div>
       <div class="stats">${stat('users', s.users, t('members'))}${stat('code-xml', s.snippets, t('snippets'))}${stat('eye', s.views, t('views'))}${stat('copy', s.copies, t('copies'))}</div>
@@ -151,7 +161,7 @@ async function home() {
 
 async function explore() {
   const params = new URLSearchParams(location.search);
-  view.innerHTML = `<section>${heading(t('explore'), 'compass')}
+  view.innerHTML = `<section>${heading(t('explore'), 'compass', `<button class="btn" data-action="random">${icon('dices')}${t('random')}</button>`)}
     <form class="filters" data-form="filters">
       <label class="search">${icon('search')}<input name="q" value="${esc(params.get('q'))}" placeholder="${t('search_ph')}" maxlength="80"></label>
       <select name="lang"><option value="">${t('all_languages')}</option>${languageOptions(params.get('lang'))}</select>
@@ -177,7 +187,8 @@ async function results() {
 }
 
 async function snippetPage(id) {
-  const [s, comments] = await Promise.all([api(`/snippets/${id}`), api(`/snippets/${id}/comments`)]);
+  const [s, comments, related] = await Promise.all([api(`/snippets/${id}`), api(`/snippets/${id}/comments`), api(`/snippets/${id}/similar`)]);
+  const lines = s.code.replace(/\n$/, '').split('\n').length;
   const me = state.me;
   const mine = me?.id === s.author_id;
   const hljsName = state.meta.languages[s.language]?.hljs;
@@ -199,12 +210,15 @@ async function snippetPage(id) {
         ${act('copy', 'copy', t('copy'), 'sm')}
         <a class="btn sm" href="/raw/${esc(s.id)}?download=1">${icon('download')}<span>${t('download')}</span></a>
         <a class="btn sm" href="/raw/${esc(s.id)}" target="_blank">${icon('file-code')}<span>${t('raw')}</span></a></div></div>
-      <pre dir="ltr"><code id="code" class="language-${esc(hljsName)}">${esc(s.code)}</code></pre>
+      <div class="code-scroll" dir="ltr"><pre class="gutter" aria-hidden="true">${Array.from({ length: lines }, (_, i) => i + 1).join('\n')}</pre>
+        <pre><code id="code" class="language-${esc(hljsName)}">${esc(s.code)}</code></pre></div>
     </div>
     <div class="row actions">
       ${act('like', 'heart', `${t('like')} · <b>${num(s.likes)}</b>`, s.liked ? 'on' : '')}
       ${act('save', 'bookmark', t('save'), s.saved ? 'on' : '')}
+      ${act('collect', 'folder-plus', t('collect'))}
       ${act('share', 'share-2', t('share'))}
+      ${PREVIEWABLE.includes(s.language) ? act('preview', 'play', t('preview'), 'primary') : ''}
       <a class="btn" href="/new?fork=${esc(s.id)}">${icon('git-fork')}<span>${t('fork')}</span></a>
       ${mine || me?.is_owner ? `<a class="btn" href="/s/${esc(s.id)}/edit">${icon('pencil')}<span>${t('edit')}</span></a>` : ''}
       ${me?.is_owner ? act('flag', 'star', t(s.is_featured ? 'unfeature' : 'feature'), '', `data-flag="is_featured" data-value="${!s.is_featured}"`) : ''}
@@ -212,6 +226,7 @@ async function snippetPage(id) {
       ${mine || state.staff ? act('delete', 'trash-2', t('delete'), 'danger') : ''}
       ${!mine ? act('report', 'flag', t('report'), 'ghost') : ''}
     </div>
+    <div id="preview"></div>
     ${s.revisions.length ? `<details class="history"><summary>${icon('history')}${t('history')} (${s.revisions.length})</summary>${s.revisions
       .map((r) => `<p class="muted">${date(r.created_at)}</p><pre dir="ltr"><code class="language-${esc(hljsName)}">${esc(r.code)}</code></pre>`).join('')}</details>` : ''}
     ${heading(`${t('comments')} (${comments.length})`, 'messages-square')}
@@ -221,7 +236,8 @@ async function snippetPage(id) {
         <div class="row"><a href="/u/${esc(c.author_id)}"><b><bdi>${esc(c.display_name)}</bdi></b></a>${verified(c)}<span class="muted">${date(c.created_at)}</span>
         ${me && (me.id === c.author_id || state.staff) ? `<button class="icon-btn" data-action="delete-comment" data-id="${c.id}" aria-label="${t('delete')}">${icon('trash-2')}</button>` : ''}</div>
         <p>${esc(c.body)}</p></div></div>`).join('') : `<p class="muted">${t('no_comments')}</p>`}
-  </section>`;
+  </section>
+  ${related.length ? `<section class="narrow">${heading(t('similar'), 'sparkles')}${grid(related)}</section>` : ''}`;
   highlight();
   view.dataset.code = s.code;
 }
@@ -244,7 +260,7 @@ async function editor(id) {
 }
 
 async function profilePage(id) {
-  const [data, list] = await Promise.all([api(`/users/${id}`), api(`/snippets?author=${encodeURIComponent(id)}&limit=30`)]);
+  const [data, list, folders] = await Promise.all([api(`/users/${id}`), api(`/snippets?author=${encodeURIComponent(id)}&limit=30`), api(`/users/${id}/collections`)]);
   const u = data.user;
   const s = data.stats;
   const mine = state.me?.id === u.id;
@@ -265,6 +281,7 @@ async function profilePage(id) {
           ${u.github ? `<a class="chip" href="https://github.com/${esc(u.github)}" target="_blank" rel="noopener">${icon('git-fork')}<bdi>${esc(u.github)}</bdi></a>` : ''}
         </div>
         <p class="muted">${t('member_no')} ${u.number} · ${t('joined')} ${date(u.created_at)}</p>
+        ${more.levelBar(data.level)}
         <div class="stats">${stat('code-xml', s.snippets, t('snippets'))}${stat('heart', s.likes, t('likes'))}${stat('eye', s.views, t('views'))}${stat('users', s.followers, t('followers'))}${stat('user-check', s.following, t('following'))}</div>
       </div>
     </div>
@@ -273,6 +290,7 @@ async function profilePage(id) {
       <div class="panel">${heading(t('skills'), 'cpu')}${u.skills.map((k) => `<div class="skill">${langIcon(k.lang)}<span>${esc(langName(k.lang))}</span>
         <div class="meter"><i style="width:${k.level * 25}%"></i></div><small>${esc(pick(state.meta.levels[k.level]))}</small></div>`).join('') || `<p class="muted">—</p>`}</div>
     </div>
+    ${folders.length ? `<div class="panel">${heading(t('collections'), 'folder')}${more.collectionList(folders)}</div>` : ''}
     ${heading(t('published_code'), 'library')}${grid(list.items)}
   </section>`;
   highlight();
@@ -314,13 +332,16 @@ async function dashboard() {
       ${x.is_hidden ? `<em class="chip bad">${t('hidden')}</em>` : x.visibility === 'unlisted' ? `<em class="chip">${t('unlisted')}</em>` : ''}
       <span class="counts">${icon('heart')}${num(x.likes)} ${icon('eye')}${num(x.views)} ${icon('copy')}${num(x.copies)} ${icon('message-square')}${num(x.comments)}</span>
       <a class="icon-btn" href="/s/${esc(x.id)}/edit" aria-label="${t('edit')}">${icon('pencil')}</a></div>`).join('')}</div>` : grid([]);
+  } else if (tab === 'collections') {
+    body = more.collectionList(await api(`/users/${state.me.id}/collections`));
   } else if (tab === 'badges') {
     body = `<div class="badges">${data.badges.map(badge).join('') || `<p class="muted">${t('no_badges')}</p>`}</div>`;
   } else {
     body = grid((await api(`/snippets?${tab}=1&limit=30`)).items);
   }
-  const tabs = [['mine', 'file-code', 'my_snippets'], ['saved', 'bookmark', 'saved'], ['following', 'users', 'following_feed'], ['badges', 'award', 'my_badges']];
+  const tabs = [['mine', 'file-code', 'my_snippets'], ['saved', 'bookmark', 'saved'], ['collections', 'folder', 'collections'], ['following', 'users', 'following_feed'], ['badges', 'award', 'my_badges']];
   view.innerHTML = `<section>${heading(t('dashboard'), 'layout-dashboard', `<a class="btn" href="/settings">${icon('settings')}${t('settings')}</a>`)}
+    ${more.levelBar(data.level)}
     <div class="stats">${stat('code-xml', s.snippets, t('snippets'))}${stat('heart', s.likes, t('likes'))}${stat('eye', s.views, t('views'))}${stat('copy', s.copies, t('copies'))}${stat('users', s.followers, t('followers'))}</div>
     <div class="tabs">${tabs.map(([k, i, label]) => `<a href="/dashboard?tab=${k}" class="${tab === k ? 'active' : ''}">${icon(i)}${t(label)}</a>`).join('')}</div>${body}</section>`;
   highlight();
@@ -347,9 +368,9 @@ async function notificationsPage() {
   const rows = await api('/notifications');
   state.unread = 0;
   chrome();
-  const icons = { like: 'heart', comment: 'message-square', follow: 'user-plus', fork: 'git-fork', report: 'flag', badge: 'award', featured: 'star', hidden: 'lock', removed: 'trash-2', verified: 'badge-check', broadcast: 'megaphone' };
+  const icons = { like: 'heart', comment: 'message-square', follow: 'user-plus', fork: 'git-fork', report: 'flag', badge: 'award', featured: 'star', hidden: 'lock', removed: 'trash-2', verified: 'badge-check', broadcast: 'megaphone', answer: 'messages-square', solved: 'circle-check-big', challenge: 'target' };
   view.innerHTML = `<section class="narrow">${heading(t('notifications'), 'bell')}<div class="table">${rows.map((n) => {
-    const href = n.snippet_id ? `/s/${n.snippet_id}` : n.type === 'follow' ? `/u/${n.actor_id}` : null;
+    const href = n.link ? n.link : n.snippet_id ? `/s/${n.snippet_id}` : n.type === 'follow' ? `/u/${n.actor_id}` : null;
     const inner = `${icon(icons[n.type] || 'bell')}<span class="grow">${n.actor ? `<b>${esc(n.actor)}</b> ` : ''}${t(`n_${n.type}`)}
       ${n.title ? ` · ${esc(n.title)}` : ''}${n.message ? ` · ${esc(n.message)}` : ''}</span><small class="muted">${date(n.created_at)}</small>`;
     const cls = `line ${n.is_read ? '' : 'unread'}`;
@@ -426,7 +447,7 @@ function notFound() {
 const routes = [
   [/^\/$/, home], [/^\/explore$/, explore], [/^\/new$/, () => editor()], [/^\/s\/([\w-]+)\/edit$/, editor], [/^\/s\/([\w-]+)$/, snippetPage],
   [/^\/u\/(\d+)$/, profilePage], [/^\/settings$/, settingsPage], [/^\/dashboard$/, dashboard], [/^\/leaderboard$/, leaderboardPage],
-  [/^\/badges$/, badgesPage], [/^\/notifications$/, notificationsPage], [/^\/owner$/, ownerPage],
+  [/^\/badges$/, badgesPage], [/^\/notifications$/, notificationsPage], [/^\/owner$/, ownerPage], ...more.routes,
 ];
 
 async function render({ keepScroll = false } = {}) {
@@ -445,7 +466,19 @@ const refresh = () => render({ keepScroll: true });
 /* ---------- events ---------- */
 
 const actions = {
+  ...more.actions,
   login,
+  theme() {
+    localStorage.setItem('theme', theme() === 'light' ? 'dark' : 'light');
+    applyTheme();
+    chrome();
+  },
+  preview(el) {
+    const box = $('#preview');
+    if (box.firstChild) return (box.innerHTML = '');
+    box.innerHTML = `<div class="preview-box">${heading(t('preview'), 'play')}<iframe src="/preview/${encodeURIComponent(el.dataset.id)}" sandbox="allow-scripts" title="${t('preview')}"></iframe></div>`;
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  },
   menu: () => $('#header .bar').classList.toggle('open'),
   async lang() {
     setLang(lang === 'ar' ? 'en' : 'ar');
@@ -548,6 +581,7 @@ const actions = {
 const reloadMeta = async () => (state.meta = await api('/meta'));
 
 const forms = {
+  ...more.forms,
   filters: (form) => applyFilters(form),
   'user-search': (form) => go(`/owner?tab=users&q=${encodeURIComponent(form.q.value)}`),
   async comment(form) {
@@ -626,6 +660,16 @@ document.addEventListener('input', (event) => {
   if (!form) return;
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => attempt(() => applyFilters(form)), 300);
+});
+
+// "/" jumps to search from anywhere.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== '/' || event.ctrlKey || event.metaKey || event.target.closest('input, textarea, select, dialog')) return;
+  event.preventDefault();
+  if (location.pathname !== '/explore') {
+    history.pushState({}, '', '/explore');
+    render().then(() => $('.filters input')?.focus());
+  } else $('.filters input')?.focus();
 });
 
 // Tab indents inside the code editor.
